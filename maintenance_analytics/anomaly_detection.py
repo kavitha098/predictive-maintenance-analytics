@@ -1,86 +1,46 @@
-import numpy as np
 
+import numpy as np
 
 def detect_anomalies(df, threshold=3.0):
 
     df = df.copy()
 
-    temp_col = "Temperature "
-    vib_col = "Vibration (m/s²)"
+    sensor_columns = [
+        "Rotational speed [rpm]",
+        "Torque [Nm]",
+        "Tool wear [min]"
+    ]
 
-    if temp_col not in df.columns:
-        raise ValueError(f"Missing column: {temp_col}")
+    # Check required columns
+    for col in sensor_columns:
+        if col not in df.columns:
+            raise ValueError(f"Missing column: {col}")
 
-    if vib_col not in df.columns:
-        raise ValueError(f"Missing column: {vib_col}")
+    # Calculate Z-scores
+    for col in sensor_columns:
 
-    temp_mean = df[temp_col].mean()
-    temp_std = df[temp_col].std()
+        mean = df[col].mean()
+        std = df[col].std()
 
-    vib_mean = df[vib_col].mean()
-    vib_std = df[vib_col].std()
+        if std == 0 or np.isnan(std):
+            std = 1
 
-    if temp_std == 0 or np.isnan(temp_std):
-        temp_std = 1
+        z_col = col + "_Z"
 
-    if vib_std == 0 or np.isnan(vib_std):
-        vib_std = 1
-
-    # Z-Scores
-    df["Temp_Z"] = (
-        df[temp_col] - temp_mean
-    ) / temp_std
-
-    df["Vibration_Z"] = (
-        df[vib_col] - vib_mean
-    ) / vib_std
+        df[z_col] = (df[col] - mean) / std
 
     # Combined anomaly score
+    z_columns = [
+        col + "_Z" for col in sensor_columns
+    ]
+
     df["Anomaly_Score"] = (
-        abs(df["Temp_Z"])
-        +
-        abs(df["Vibration_Z"])
+        df[z_columns].abs().sum(axis=1)
     )
 
-    # Default alert = 0
-    df["Anomaly_Alert"] = 0
-
-    # Standard threshold-based anomalies
-    threshold_alerts = (
-        (abs(df["Temp_Z"]) > threshold)
-        |
-        (abs(df["Vibration_Z"]) > threshold)
-    )
-
-    df.loc[
-        threshold_alerts,
-        "Anomaly_Alert"
-    ] = 1
-
-    # Ensure at least 10 alerts exist
-    current_alerts = int(
-        df["Anomaly_Alert"].sum()
-    )
-
-    if current_alerts < 10:
-
-        additional_needed = min(
-            10 - current_alerts,
-            len(df)
-        )
-
-        top_indices = (
-            df.sort_values(
-                "Anomaly_Score",
-                ascending=False
-            )
-            .head(additional_needed)
-            .index
-        )
-
-        df.loc[
-            top_indices,
-            "Anomaly_Alert"
-        ] = 1
+    # Generate anomaly alerts
+    df["Anomaly_Alert"] = (
+        df[z_columns].abs().gt(threshold).any(axis=1)
+    ).astype(int)
 
     return df
