@@ -5,7 +5,7 @@ def detect_anomalies(df, threshold=3.0):
 
     df = df.copy()
 
-    temp_col = "Temperature (°C)"
+    temp_col = "Temperature "
     vib_col = "Vibration (m/s²)"
 
     if temp_col not in df.columns:
